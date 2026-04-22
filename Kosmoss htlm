@@ -1,0 +1,322 @@
+
+
+```html
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Saules sistēma</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Share Tech Mono', monospace;
+    color: #fff;
+  }
+
+  canvas { display: block; }
+
+  #ui {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 20px;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.85), transparent);
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  #title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    color: #ffe680;
+    text-shadow: 0 0 12px rgba(255,230,128,0.6);
+  }
+
+  #speed-ctrl {
+    pointer-events: all;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.7rem;
+    color: #aaa;
+  }
+
+  #speed-ctrl input {
+    accent-color: #ffe680;
+    width: 90px;
+  }
+
+  #legend {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    padding: 10px 16px 14px;
+    background: linear-gradient(to top, rgba(0,0,0,0.85), transparent);
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .leg-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.65rem;
+    letter-spacing: 0.08em;
+    color: #ccc;
+    white-space: nowrap;
+  }
+
+  .leg-dot {
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  #tooltip {
+    position: fixed;
+    pointer-events: none;
+    background: rgba(0,0,0,0.8);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 0.7rem;
+    line-height: 1.7;
+    color: #eee;
+    display: none;
+    z-index: 20;
+    backdrop-filter: blur(4px);
+  }
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <span id="title">☀ SAULES SISTĒMA</span>
+  <div id="speed-ctrl">
+    <span>ĀTRUMS</span>
+    <input type="range" id="speedRange" min="0.1" max="5" step="0.1" value="1">
+    <span id="speedVal">1.0×</span>
+  </div>
+</div>
+
+<canvas id="c"></canvas>
+
+<div id="legend"></div>
+<div id="tooltip" id="tooltip"></div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+const legend = document.getElementById('legend');
+const speedRange = document.getElementById('speedRange');
+const speedVal = document.getElementById('speedVal');
+
+let W, H, cx, cy, scale;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  cx = W / 2;
+  cy = H / 2;
+  scale = Math.min(W, H) * 0.44 / 430;
+}
+resize();
+window.addEventListener('resize', resize);
+
+const planets = [
+  { name: "Merkurs",  color: "#b0b0b0", r: 39,  size: 3,  period: 0.24,  angle: 20,  dist: "57.9 milj. km",  year: "88 dienas"  },
+  { name: "Venera",   color: "#e8c97a", r: 72,  size: 5,  period: 0.615, angle: 85,  dist: "108.2 milj. km", year: "225 dienas" },
+  { name: "Zeme",     color: "#4fa3e0", r: 100, size: 5,  period: 1.0,   angle: 160, dist: "149.6 milj. km", year: "365 dienas" },
+  { name: "Marss",    color: "#c1440e", r: 152, size: 4,  period: 1.88,  angle: 230, dist: "227.9 milj. km", year: "687 dienas" },
+  { name: "Jupiters", color: "#c88b3a", r: 222, size: 11, period: 11.86, angle: 310, dist: "778.5 milj. km", year: "12 gadi"     },
+  { name: "Saturns",  color: "#e4d191", r: 290, size: 9,  period: 29.46, angle: 50,  dist: "1.43 mljrd. km", year: "29 gadi"    },
+  { name: "Urāns",    color: "#7de8e8", r: 355, size: 7,  period: 84.01, angle: 120, dist: "2.87 mljrd. km", year: "84 gadi"    },
+  { name: "Neptūns",  color: "#3f54ba", r: 430, size: 7,  period: 164.8, angle: 200, dist: "4.50 mljrd. km", year: "165 gadi"   },
+];
+
+planets.forEach(p => {
+  const el = document.createElement('div');
+  el.className = 'leg-item';
+  el.innerHTML = `<div class="leg-dot" style="background:${p.color}"></div>${p.name}`;
+  legend.appendChild(el);
+});
+
+const stars = Array.from({length: 320}, () => ({
+  x: Math.random(), y: Math.random(),
+  r: Math.random() * 1.2 + 0.2,
+  a: Math.random() * 0.5 + 0.3
+}));
+
+function drawStars() {
+  stars.forEach(s => {
+    ctx.beginPath();
+    ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,255,255,${s.a})`;
+    ctx.fill();
+  });
+}
+
+function drawRings(x, y, planetR) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(228,209,145,0.45)';
+  for (let i = 0; i < 3; i++) {
+    const rx = planetR * (1.5 + i * 0.28);
+    const ry = rx * 0.32;
+    ctx.lineWidth = 1.5 - i * 0.3;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0.25, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function glow(x, y, r, color, blur) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r * blur);
+  g.addColorStop(0, color);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.beginPath();
+  ctx.arc(x, y, r * blur, 0, Math.PI * 2);
+  ctx.fillStyle = g;
+  ctx.fill();
+}
+
+let speedMult = 1;
+speedRange.addEventListener('input', () => {
+  speedMult = parseFloat(speedRange.value);
+  speedVal.textContent = speedMult.toFixed(1) + '×';
+});
+
+let lastTime = null;
+let elapsed = 0;
+const BASE_SIM_RATE = 1 / 10;
+
+function draw(ts) {
+  requestAnimationFrame(draw);
+  const dt = lastTime ? Math.min((ts - lastTime) / 1000, 0.1) : 0;
+  lastTime = ts;
+  elapsed += dt * speedMult * BASE_SIM_RATE;
+
+  ctx.clearRect(0, 0, W, H);
+  drawStars();
+
+  ctx.save();
+  planets.forEach(p => {
+    const orb = p.r * scale;
+    ctx.beginPath();
+    ctx.arc(cx, cy, orb, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  });
+  ctx.restore();
+
+  glow(cx, cy, 22 * scale, 'rgba(255,220,80,0.18)', 5);
+  glow(cx, cy, 22 * scale, 'rgba(255,180,40,0.25)', 2.5);
+
+  const sunR = 18 * scale;
+  const sunG = ctx.createRadialGradient(cx, cy, 0, cx, cy, sunR);
+  sunG.addColorStop(0, '#fff7a0');
+  sunG.addColorStop(0.4, '#ffdd44');
+  sunG.addColorStop(1, '#ff8800');
+  ctx.beginPath();
+  ctx.arc(cx, cy, sunR, 0, Math.PI * 2);
+  ctx.fillStyle = sunG;
+  ctx.fill();
+
+  planets.forEach(p => {
+    const orb = p.r * scale;
+    const angSpeed = (2 * Math.PI) / p.period;
+    const startRad = (p.angle * Math.PI) / 180;
+    const ang = startRad + elapsed * angSpeed;
+
+    const px = cx + orb * Math.cos(ang);
+    const py = cy + orb * Math.sin(ang);
+    const pr = p.size * scale * 0.9;
+
+    if (p.name === 'Saturns') drawRings(px, py, pr);
+
+    glow(px, py, pr, p.color.replace(')', ',0.35)').replace('rgb', 'rgba'), 3);
+
+    const pg = ctx.createRadialGradient(px - pr * 0.3, py - pr * 0.3, 0, px, py, pr);
+    pg.addColorStop(0, lighten(p.color, 60));
+    pg.addColorStop(1, darken(p.color, 40));
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fillStyle = pg;
+    ctx.fill();
+
+    if (p.name === 'Zeme') {
+      const moonDist = pr + 6 * scale;
+      const moonAng = elapsed * 13 * 2 * Math.PI;
+      const mx = px + moonDist * Math.cos(moonAng);
+      const my = py + moonDist * Math.sin(moonAng);
+      ctx.beginPath();
+      ctx.arc(mx, my, Math.max(1.2, 1.5 * scale), 0, Math.PI * 2);
+      ctx.fillStyle = '#cccccc';
+      ctx.fill();
+    }
+
+    if (scale > 0.6) {
+      ctx.font = `${Math.max(8, 9 * scale)}px 'Share Tech Mono', monospace`;
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.fillText(p.name, px + pr + 4, py + 4);
+    }
+
+    p._px = px; p._py = py; p._pr = pr;
+  });
+}
+
+function lighten(hex, pct) { return adjustColor(hex, pct); }
+function darken(hex, pct) { return adjustColor(hex, -pct); }
+function adjustColor(hex, amt) {
+  let r = parseInt(hex.slice(1,3),16);
+  let g = parseInt(hex.slice(3,5),16);
+  let b = parseInt(hex.slice(5,7),16);
+  r = Math.min(255, Math.max(0, r + amt));
+  g = Math.min(255, Math.max(0, g + amt));
+  b = Math.min(255, Math.max(0, b + amt));
+  return `rgb(${r},${g},${b})`;
+}
+
+function showTooltip(clientX, clientY) {
+  let hit = null;
+  planets.forEach(p => {
+    const dx = clientX - p._px, dy = clientY - p._py;
+    if (Math.sqrt(dx*dx + dy*dy) < Math.max(p._pr + 8, 14)) hit = p;
+  });
+  if (hit) {
+    tooltip.style.display = 'block';
+    tooltip.style.left = (clientX + 16) + 'px';
+    tooltip.style.top  = (clientY - 10) + 'px';
+    tooltip.innerHTML = `<b style="color:${hit.color}">${hit.name}</b><br>Attālums: ${hit.dist}<br>Orbītas periods: ${hit.year}`;
+  } else {
+    tooltip.style.display = 'none';
+  }
+}
+
+canvas.addEventListener('mousemove', e => showTooltip(e.clientX, e.clientY));
+canvas.addEventListener('touchmove', e => {
+  const t = e.touches[0];
+  showTooltip(t.clientX, t.clientY);
+  e.preventDefault();
+}, { passive: false });
+canvas.addEventListener('mouseleave', () => tooltip.style.display = 'none');
+
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
